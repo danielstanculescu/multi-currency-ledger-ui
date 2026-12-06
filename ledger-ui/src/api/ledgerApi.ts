@@ -1,4 +1,4 @@
-import type { Account, JournalEntry, UserSession } from '../types/ledger';
+import type { Account, JournalEntry, UserSession, FxQuote } from '../types/ledger';
 
 export const GATEWAY_URL = 'http://localhost:8081';
 
@@ -53,5 +53,24 @@ export const ledgerApi = {
             throw new Error(data.detail || `Transfer failed (${res.status})`);
         }
         return data;
+    },
+
+    async getFxQuote(
+        from: string,
+        to: string,
+        amount: number
+    ): Promise<FxQuote> {
+        const params = new URLSearchParams({
+            from,
+            to,
+            amount: amount.toString(),
+        });
+        const res = await fetch(`${GATEWAY_URL}/api/v1/fx/quote?${params}`, {
+            credentials: 'include',
+        });
+        if (!res.ok) {
+            throw new Error(`Failed to fetch FX quote (${res.status})`);
+        }
+        return res.json();
     },
 };

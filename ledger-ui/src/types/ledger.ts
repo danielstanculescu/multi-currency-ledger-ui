@@ -29,3 +29,11 @@ export interface JournalEntry {
     createdAt: string;
     postings: Posting[];
 }
+
+export interface FxQuote {
+    fromCurrency: string;
+    toCurrency: string;
+    rate: number;
+    sourceAmount: number;
+    convertedAmount: number;
+}

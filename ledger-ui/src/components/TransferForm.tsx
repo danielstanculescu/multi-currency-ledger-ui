@@ -1,14 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { Account } from '../types/ledger';
-
-const FX_RATES: Record<string, number> = {
-    CHF_EUR: 1.087,
-    EUR_CHF: 0.919,
-    CHF_USD: 1.176,
-    USD_CHF: 0.849,
-    EUR_USD: 1.082,
-    USD_EUR: 0.924,
-};
+import { ledgerApi } from '../api/ledgerApi'
+import type { Account, FxQuote } from '../types/ledger';
 
 interface TransferFormProps {
     accounts: Account[];
@@ -20,6 +12,7 @@ export function TransferForm({ accounts, onTransfer }: TransferFormProps) {
     const [toAccountId, setToAccountId] = useState('');
     const [amount, setAmount] = useState('50.00');
     const [description, setDescription] = useState('Payment Transfer');
+    const [quote, setQuote] = useState<FxQuote | null>(null);
 
     const selectableAccounts = useMemo(
         () => accounts.filter((a) => !a.ownerName.startsWith('FX_CLEARING_')),
@@ -32,28 +25,24 @@ export function TransferForm({ accounts, onTransfer }: TransferFormProps) {
         }
     }, [selectableAccounts, fromAccountId]);
 
-    const fxPreview = useMemo(() => {
+    useEffect(() => {
         const src = accounts.find((a) => a.id === fromAccountId);
         const dst = accounts.find((a) => a.id === toAccountId);
         const parsed = parseFloat(amount);
 
         if (!src || !dst || isNaN(parsed) || parsed <= 0) {
-            return null;
+            setQuote(null);
+            return;
         }
-        if (src.currency === dst.currency) {
-            return {
-                label: `Same-currency settlement: ${parsed.toFixed(4)} ${src.currency} (Rate: 1.0000)`,
-                isCrossCurrency: false,
-            };
-        }
-        const rate = FX_RATES[`${src.currency}_${dst.currency}`];
-        if (!rate) return null;
 
-        const converted = (parsed * rate).toFixed(4);
-        return {
-            label: `FX Rate ${src.currency}/${dst.currency}: ${rate.toFixed(4)} → Recipient receives ${converted} ${dst.currency}`,
-            isCrossCurrency: true,
-        };
+        const timer = setTimeout(() => {
+            ledgerApi
+                .getFxQuote(src.currency, dst.currency, parsed)
+                .then(setQuote)
+                .catch(() => setQuote(null));
+        }, 250);
+
+        return () => clearTimeout(timer);
     }, [accounts, fromAccountId, toAccountId, amount]);
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -131,9 +120,17 @@ export function TransferForm({ accounts, onTransfer }: TransferFormProps) {
                         </div>
                     </div>
 
-                    {fxPreview && (
-                        <div className={`alert py-2 px-3 small mb-3 ${fxPreview.isCrossCurrency ? 'alert-info' : 'alert-secondary'}`}>
-                            {fxPreview.label}
+                    {quote && (
+                        <div
+                            className={`alert py-2 px-3 small mb-3 ${
+                                quote.fromCurrency !== quote.toCurrency ? 'alert-info' : 'alert-secondary'
+                            }`}
+                        >
+                            FX Rate {quote.fromCurrency}/{quote.toCurrency}:{' '}
+                            <strong>{quote.rate.toFixed(4)}</strong> → Recipient receives{' '}
+                            <strong>
+                                {quote.convertedAmount.toFixed(4)} {quote.toCurrency}
+                            </strong>
                         </div>
                     )}
 
