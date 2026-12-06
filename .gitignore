@@ -1,0 +1,9 @@
+# Local environment secrets
+.env
+
+# Build outputs & dependencies
+target/
+node_modules/
+dist/
+.idea/
+*.iml
