@@ -1,0 +1,33 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: ledger-gateway
+  threads:
+    virtual:
+      enabled: true
+  security:
+    oauth2:
+      client:
+        registration:
+          keycloak:
+            client-id: ledger-gateway
+            client-secret: ledger-gateway-secret
+            authorization-grant-type: authorization_code
+            scope: openid, profile, email
+            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
+        provider:
+          keycloak:
+            issuer-uri: http://localhost:8180/realms/ledger-realm
+  cloud:
+    gateway:
+      server:
+        webmvc:
+          routes:
+            - id: ledger-api
+              uri: http://localhost:8080
+              predicates:
+                - Path=/api/**
+              filters:
+                - TokenRelay
