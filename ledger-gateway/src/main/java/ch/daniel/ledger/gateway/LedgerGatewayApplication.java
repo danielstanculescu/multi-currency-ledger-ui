@@ -1,5 +1,6 @@
 package ch.daniel.ledger.gateway;
 
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Bean;
@@ -12,6 +13,8 @@ import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
 import org.springframework.security.oauth2.client.annotation.RegisteredOAuth2AuthorizedClient;
 import org.springframework.security.oauth2.client.oidc.web.logout.OidcClientInitiatedLogoutSuccessHandler;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestResolver;
+import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
@@ -20,11 +23,11 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
-import java.util.Base64;
 
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
+import java.util.*;
+
+import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestCustomizers;
 
 @SpringBootApplication
 @EnableWebSecurity
@@ -45,6 +48,13 @@ public class LedgerGatewayApplication {
 				new OidcClientInitiatedLogoutSuccessHandler(clientRegistrationRepository);
 		oidcLogoutSuccessHandler.setPostLogoutRedirectUri("http://localhost:5173");
 
+		DefaultOAuth2AuthorizationRequestResolver pkceResolver =
+				new DefaultOAuth2AuthorizationRequestResolver(
+						clientRegistrationRepository,
+						"/oauth2/authorization"
+				);
+		pkceResolver.setAuthorizationRequestCustomizer(OAuth2AuthorizationRequestCustomizers.withPkce());
+
 		http
 				.cors(cors -> cors.configurationSource(corsConfigurationSource()))
 				.csrf(AbstractHttpConfigurer::disable)
@@ -58,6 +68,9 @@ public class LedgerGatewayApplication {
 				)
 				// After Keycloak OAuth2 login completes, redirect the browser back to the React app
 				.oauth2Login(oauth2 -> oauth2
+						.authorizationEndpoint(authz -> authz
+								.authorizationRequestResolver(pkceAndIdpResolver(clientRegistrationRepository))
+						)
 						.defaultSuccessUrl("http://localhost:5173", true)
 				)
 				.logout(logout -> logout
@@ -65,6 +78,52 @@ public class LedgerGatewayApplication {
 				);
 
 		return http.build();
+	}
+
+	/**
+	 * Enforces OAuth 2.1 PKCE (S256) on every login redirect and forwards optional
+	 * 'kc_idp_hint' query parameters (e.g., for Corporate Staff SSO federation).
+	 */
+	private OAuth2AuthorizationRequestResolver pkceAndIdpResolver(
+			ClientRegistrationRepository clientRegistrationRepository
+	) {
+		DefaultOAuth2AuthorizationRequestResolver defaultResolver =
+				new DefaultOAuth2AuthorizationRequestResolver(
+						clientRegistrationRepository,
+						"/oauth2/authorization"
+				);
+		defaultResolver.setAuthorizationRequestCustomizer(OAuth2AuthorizationRequestCustomizers.withPkce());
+
+		return new OAuth2AuthorizationRequestResolver() {
+			@Override
+			public OAuth2AuthorizationRequest resolve(HttpServletRequest request) {
+				return customizeWithIdpHint(defaultResolver.resolve(request), request);
+			}
+
+			@Override
+			public OAuth2AuthorizationRequest resolve(HttpServletRequest request, String clientRegistrationId) {
+				return customizeWithIdpHint(defaultResolver.resolve(request, clientRegistrationId), request);
+			}
+
+			private OAuth2AuthorizationRequest customizeWithIdpHint(
+					OAuth2AuthorizationRequest authRequest,
+					HttpServletRequest request
+			) {
+				if (authRequest == null) {
+					return null;
+				}
+				String idpHint = request.getParameter("kc_idp_hint");
+				if (idpHint == null || idpHint.isBlank()) {
+					return authRequest;
+				}
+				Map<String, Object> extraParams = new HashMap<>(authRequest.getAdditionalParameters());
+				extraParams.put("kc_idp_hint", idpHint);
+
+				return OAuth2AuthorizationRequest.from(authRequest)
+						.additionalParameters(extraParams)
+						.build();
+			}
+		};
 	}
 
 	@Bean

@@ -1,3 +1,4 @@
+import { useMemo, useState } from 'react';
 import type { JournalEntry } from '../types/ledger';
 
 interface JournalEntriesTableProps {
@@ -5,9 +6,39 @@ interface JournalEntriesTableProps {
 }
 
 export function JournalEntriesTable({ entries }: JournalEntriesTableProps) {
+    const [searchTerm, setSearchTerm] = useState('');
+
+    const filteredEntries = useMemo(() => {
+        if (!searchTerm.trim()) return entries;
+        const query = searchTerm.toLowerCase();
+        return entries.filter(
+            (entry) =>
+                entry.description.toLowerCase().includes(query) ||
+                entry.id.toLowerCase().includes(query) ||
+                entry.idempotencyKey.toLowerCase().includes(query)
+        );
+    }, [entries, searchTerm]);
+
     return (
         <div className="card shadow-sm mb-4">
-            <div className="card-header fw-semibold">Global Double-Entry Journal Audit Log (Admin Only)</div>
+            <div className="card-header bg-white py-3">
+                <div className="row g-2 align-items-center">
+                    <div className="col-md-7 fw-semibold">
+                        Global Double-Entry Journal Audit Log (Admin Only){' '}
+                        <span className="badge bg-light text-dark border ms-1">{filteredEntries.length}</span>
+                    </div>
+                    <div className="col-md-5">
+                        <input
+                            type="search"
+                            className="form-control form-control-sm"
+                            placeholder="Filter by description, Journal ID, or Idempotency Key..."
+                            value={searchTerm}
+                            onChange={(e) => setSearchTerm(e.target.value)}
+                        />
+                    </div>
+                </div>
+            </div>
+
             <div className="table-responsive">
                 <table className="table table-hover align-middle mb-0">
                     <thead className="table-light">
@@ -19,12 +50,14 @@ export function JournalEntriesTable({ entries }: JournalEntriesTableProps) {
                     </tr>
                     </thead>
                     <tbody>
-                    {entries.length === 0 ? (
+                    {filteredEntries.length === 0 ? (
                         <tr>
-                            <td colSpan={4} className="text-center text-muted py-4">No journal entries recorded yet.</td>
+                            <td colSpan={4} className="text-center text-muted py-4">
+                                No matching journal entries found.
+                            </td>
                         </tr>
                     ) : (
-                        entries.map((entry) => (
+                        filteredEntries.map((entry) => (
                             <tr key={entry.id}>
                                 <td><code>{entry.id}</code></td>
                                 <td>{entry.description}</td>

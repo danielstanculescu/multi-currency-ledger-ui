@@ -1,12 +1,44 @@
 {
   "realm": "ledger-realm",
   "enabled": true,
+  "registrationAllowed": true,
+  "registrationEmailAsUsername": false,
+  "resetPasswordAllowed": true,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "accessTokenLifespan": 300,
+  "passwordPolicy": "length(12) and upperCase(1) and lowerCase(1) and digits(1) and specialChars(1) and notUsername",
   "roles": {
     "realm": [
-      { "name": "ADMIN" },
-      { "name": "USER" }
+      {
+        "name": "ADMIN",
+        "description": "Internal Treasury Administrator (Federated Corporate IdP)"
+      },
+      {
+        "name": "USER",
+        "description": "Retail / Corporate Banking Customer"
+      }
     ]
   },
+  "defaultRoles": ["USER"],
+  "requiredActions": [
+    {
+      "alias": "CONFIGURE_TOTP",
+      "name": "Configure OTP",
+      "providerId": "CONFIGURE_TOTP",
+      "enabled": true,
+      "defaultAction": true,
+      "priority": 10
+    },
+    {
+      "alias": "webauthn-register-passwordless",
+      "name": "Webauthn Register Passwordless",
+      "providerId": "webauthn-register-passwordless",
+      "enabled": true,
+      "defaultAction": false,
+      "priority": 20
+    }
+  ],
   "clients": [
     {
       "clientId": "ledger-gateway",
@@ -22,28 +54,11 @@
         "http://localhost:5173"
       ],
       "standardFlowEnabled": true,
-      "directAccessGrantsEnabled": true,
-      "publicClient": false
-    }
-  ],
-  "users": [
-    {
-      "username": "admin",
-      "enabled": true,
-      "firstName": "System",
-      "lastName": "Admin",
-      "email": "admin@ledger.ch",
-      "credentials": [{ "type": "password", "value": "admin", "temporary": false }],
-      "realmRoles": ["ADMIN"]
-    },
-    {
-      "username": "alice",
-      "enabled": true,
-      "firstName": "Alice",
-      "lastName": "Zurich",
-      "email": "alice@ledger.ch",
-      "credentials": [{ "type": "password", "value": "alice", "temporary": false }],
-      "realmRoles": ["USER"]
+      "directAccessGrantsEnabled": false,
+      "publicClient": false,
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      }
     }
   ]
 }

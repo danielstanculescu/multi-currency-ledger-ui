@@ -1,42 +1,42 @@
 # Multi-Currency Ledger UI & OAuth2 BFF Gateway
 
-A full-stack **Treasury & Payment Portal** implementing the **Backend-for-Frontend (BFF)** security pattern with **Keycloak 26 (OAuth2 / OIDC)**, **Spring Cloud Gateway MVC (Java 21)**, and a modular **React + TypeScript + Bootstrap 5** frontend. Designed as the edge security and user interface layer for the [Multi-Currency Payment & Double-Entry Ledger Service](https://github.com/danielstanculescu/multi-currency-ledger).
+A full-stack **Treasury & Payment Portal** implementing the **Backend-for-Frontend (BFF)** security pattern with **Keycloak 26 (OAuth 2.1 / OIDC)**, **Spring Cloud Gateway MVC (Java 21)**, and a modular **React + TypeScript + Bootstrap 5** frontend. Built as the edge identity, authorization, and treasury dashboard layer for the [Multi-Currency Payment & Double-Entry Ledger Service](https://github.com/danielstanculescu/multi-currency-ledger).
 
 ---
 
-## Architecture & BFF Security Flow
+## Banking Security & BFF Architecture (FINMA / FAPI Aligned)
 
-To eliminate XSS token-theft risks in the browser, the React SPA never stores or handles raw JWTs. Instead, all authentication and token management live server-side inside **Spring Cloud Gateway**:
+Designed around three core financial-grade identity principles:
+
+1. **Zero Credential Exposure (PCI-DSS / FINMA Isolation):** Neither the React SPA nor the core Spring Boot ledger ever handles passwords, PINs, or MFA secrets, and zero JWTs are stored in browser `localStorage` or `sessionStorage`. All authentication happens inside **Keycloak**, while **Spring Cloud Gateway** maintains a server-side `HttpOnly` session (`JSESSIONID`) and relays short-lived `RS256` Bearer tokens downstream via `TokenRelay`.
+2. **OAuth 2.1 + PKCE (`S256`) as Glue, Multi-Factor Auth as Factor:** Every login redirect enforces **PKCE (`S256`)** and short-lived **5-minute access tokens**. Keycloak enforces a **12+ character complexity policy** and **mandatory TOTP Authenticator / WebAuthn Passkey enrollment** before issuing tokens.
+3. **Separation of Retail Customers vs. Internal Bank Admins (Identity Federation):**
+  * **Retail / Corporate Customers (`ROLE_USER`):** Self-register directly into `ledger-realm` with automatic `USER` role provisioning, isolated to viewing and debiting only their own accounts (`ownerSubject == jwt.sub`).
+  * **Internal Treasury Administrators (`ROLE_ADMIN`):** Authenticate via **OIDC Identity Federation (`corporate-sso`)** brokered to a dedicated corporate staff realm (`corporate-staff-idp`), automatically mapped to `ADMIN` for global account oversight and double-entry audit log inspection.
 
 ```text
 React SPA (Vite + TypeScript + Bootstrap 5 — Port 5173)
-       │  (HttpOnly JSESSIONID Cookie — Zero tokens in localStorage)
+       │  (HttpOnly JSESSIONID Cookie — Zero tokens in browser storage)
        ▼
-Spring Cloud Gateway MVC BFF (Java 21 — Port 8081)
-       ├──▶ Keycloak 26 OIDC Provider (Port 8180 — ledger-realm)
-       │      └── Issues JWTs with Realm Roles: ADMIN, USER
+Spring Cloud Gateway MVC BFF (Java 21 + PKCE S256 — Port 8081)
+       ├──▶ Keycloak 26 IAM (Port 8180 — ledger-realm)
+       │      ├── Retail Customers: Self-Registration + Mandatory TOTP / WebAuthn MFA ──▶ ROLE_USER
+       │      └── Corporate Staff SSO: Federated OIDC Broker (corporate-staff-idp) ───▶ ROLE_ADMIN
        └──▶ Core Double-Entry Ledger Service (Port 8080 — profile: secured)
-              └── Attaches Authorization: Bearer <JWT> via TokenRelay filter
+              └── Receives Authorization: Bearer <JWT> via TokenRelay filter
 ```
 
 ---
 
-## Key Capabilities & Role-Based Access Control (RBAC)
+## Treasury Dashboard & Frontend Features
 
-* **OAuth2 Authorization Code Flow & OIDC Logout:** Seamless login and single sign-out via Keycloak (`ledger-realm`), exposing only safe session metadata (`username`, `subject`, `roles`) through `/bff/me`.
-* **Role-Based Views (`ADMIN` vs. `USER`):**
-    * **`USER` (`alice` / `alice`):** Opens personal `CHF`, `EUR`, and `USD` accounts, views personal balances, and initiates idempotent same-currency or cross-currency transfers.
-    * **`ADMIN` (`admin` / `admin`):** Views all system accounts across users (including internal sharded FX liquidity clearing accounts) and inspects the **Global Double-Entry Journal Audit Log** showing every balanced `DEBIT` and `CREDIT` posting.
-* **Client-Side Idempotency Protection:** Automatically attaches a unique `crypto.randomUUID()` `Idempotency-Key` header to every payment submission.
-* **Modular Frontend Architecture:** Clean separation across `types/` (domain contracts), `api/` (centralized `fetch` client with `credentials: 'include'`), and `components/` (`Navbar`, `LoginCard`, `CreateAccountForm`, `TransferForm`, `AccountsTable`, `JournalEntriesTable`).
-
----
-
-## Tech Stack
-
-* **Frontend:** React 19, TypeScript, Vite, Bootstrap 5
-* **API Gateway (BFF):** Java 21 LTS (Virtual Threads), Spring Boot 4.2.0, Spring Cloud Gateway Server WebMVC, Spring Security OAuth2 Client
-* **Identity & Access Management:** Keycloak 26 (Dockerized with declarative `ledger-realm.json` auto-import)
+* **Executive KPI Summary Cards (`SummaryCards.tsx`):** Displays real-time visible customer account counts, aggregated customer liquidity grouped by currency (`CHF`, `EUR`, `USD`), and total settled journal entries for Administrators.
+* **Idempotent Payment & Cross-Currency FX Console (`TransferForm.tsx`):**
+  * Automatically attaches a unique `crypto.randomUUID()` `Idempotency-Key` header on every transfer submission.
+  * Displays live FX conversion previews (`CHF <-> EUR <-> USD`) and supports both quick-select dropdowns and external account UUID transfers.
+* **Interactive Search, Filtering & Audit Views (`AccountsTable.tsx`, `JournalEntriesTable.tsx`):**
+  * Filter accounts by owner label, account UUID, or currency (`ALL`, `CHF`, `EUR`, `USD`), with an Admin toggle to show or hide internal 16-shard `FX_CLEARING_*` liquidity accounts.
+  * Admin-only **Global Double-Entry Journal Audit Log** searchable by description, Journal ID, or `Idempotency-Key`, displaying balanced `DEBIT` and `CREDIT` postings.
 
 ---
 
@@ -44,22 +44,26 @@ Spring Cloud Gateway MVC BFF (Java 21 — Port 8081)
 
 ```text
 multi-currency-ledger-ui/
-├── docker-compose.yml          # Keycloak 26 container with realm auto-import
+├── docker-compose.yml               # Keycloak 26 container with declarative realm import
 ├── keycloak/
-│   └── ledger-realm.json       # Pre-configured client, roles (ADMIN, USER), and test users
-├── ledger-gateway/             # Spring Cloud Gateway MVC BFF (port 8081)
-└── ledger-ui/                  # Modular React + TypeScript + Bootstrap 5 SPA (port 5173)
+│   └── ledger-realm.json            # PKCE client, password policy, TOTP MFA & default USER role
+├── ledger-gateway/                  # Spring Cloud Gateway MVC BFF (Java 21, port 8081)
+└── ledger-ui/                       # Modular React + TypeScript + Bootstrap 5 SPA (port 5173)
+    └── src/
+        ├── api/ledgerApi.ts         # Centralized fetch client (credentials: 'include')
+        ├── types/ledger.ts          # Domain TypeScript interfaces
+        └── components/              # Navbar, LoginCard, SummaryCards, Forms & Tables
 ```
 
 ---
 
-## Running the Full Stack Locally
+## Running Locally
 
 ### 1. Start Core Ledger Infrastructure & Backend (Port `8080`)
-From the [`multi-currency-ledger`](https://github.com/danielstanculescu/multi-currency-ledger) repository, start PostgreSQL, Redis, and Kafka, then boot the core service with the `secured` profile:
+From [`multi-currency-ledger`](https://github.com/danielstanculescu/multi-currency-ledger), start PostgreSQL, Redis, and Kafka, then boot the service with the `secured` profile:
 ```bash
 docker compose up -d
-mvn spring-boot:run -Dspring-boot.run.profiles=secured
+./mvnw spring-boot:run -Dspring-boot.run.profiles=secured
 ```
 
 ### 2. Start Keycloak Identity Provider (Port `8180`)
@@ -81,7 +85,7 @@ npm install
 npm run dev
 ```
 
-### 5. Demo Credentials
-Open **`http://localhost:5173`** and sign in with either pre-configured Keycloak account:
-* **Standard User (`ROLE_USER`):** `alice` / `alice`
-* **System Administrator (`ROLE_ADMIN`):** `admin` / `admin`
+### 5. Testing Customer Onboarding & Federated Admin Access
+Open **`http://localhost:5173`**:
+* **Customer Journey (`ROLE_USER`):** Click **Customer Sign In / Self-Registration**, register a new account on Keycloak, complete the one-time TOTP Authenticator QR setup, and create/transfer funds across `CHF`, `EUR`, and `USD` accounts.
+* **Corporate Admin Journey (`ROLE_ADMIN`):** Configure the `corporate-staff-idp` OIDC broker in Keycloak (`http://localhost:8180`) mapped to the `ADMIN` realm role, then click **Corporate Staff SSO (Federated Admin)** to inspect all system accounts and balanced double-entry journal logs.

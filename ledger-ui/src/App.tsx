@@ -7,6 +7,7 @@ import { LoginCard } from './components/LoginCard';
 import { Navbar } from './components/Navbar';
 import { TransferForm } from './components/TransferForm';
 import type { Account, JournalEntry, UserSession } from './types/ledger';
+import { SummaryCards } from './components/SummaryCards';
 
 export function App() {
   const [session, setSession] = useState<UserSession>({ authenticated: false });
@@ -78,6 +79,12 @@ export function App() {
                 <button type="button" className="btn-close" onClick={() => setFeedback(null)} />
               </div>
           )}
+
+          <SummaryCards
+              accounts={accounts}
+              journalCount={entries.length}
+              isAdmin={isAdmin}
+          />
 
           <div className="row g-4 mb-4">
             <div className="col-md-5">
