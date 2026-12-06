@@ -19,7 +19,7 @@ React SPA (Vite + TypeScript + Bootstrap 5 — Port 5173)
        │  (HttpOnly JSESSIONID Cookie — Zero tokens in browser storage)
        ▼
 Spring Cloud Gateway MVC BFF (Java 21 + PKCE S256 — Port 8081)
-       ├──▶ Keycloak 26 IAM (Port 8180 — ledger-realm)
+       ├──▶ Keycloak 26 IAM (Port 8180 — ledger-realm + PostgreSQL)
        │      ├── Retail Customers: Self-Registration + Mandatory TOTP / WebAuthn MFA ──▶ ROLE_USER
        │      └── Corporate Staff SSO: Federated OIDC Broker (corporate-staff-idp) ───▶ ROLE_ADMIN
        └──▶ Core Double-Entry Ledger Service (Port 8080 — profile: secured)
@@ -30,10 +30,10 @@ Spring Cloud Gateway MVC BFF (Java 21 + PKCE S256 — Port 8081)
 
 ## Treasury Dashboard & Frontend Features
 
-* **Executive KPI Summary Cards (`SummaryCards.tsx`):** Displays real-time visible customer account counts, aggregated customer liquidity grouped by currency (`CHF`, `EUR`, `USD`), and total settled journal entries for Administrators.
-* **Idempotent Payment & Cross-Currency FX Console (`TransferForm.tsx`):**
+* **Executive KPI Summary Cards (`SummaryCards.tsx`):** Displays real-time visible customer account counts, aggregated customer liquidity grouped by currency (`CHF`, `EUR`, `USD`) in Swiss locale formatting, and total settled journal entries for Administrators.
+* **Idempotent Payment & Single-Source-of-Truth FX Console (`TransferForm.tsx`):**
   * Automatically attaches a unique `crypto.randomUUID()` `Idempotency-Key` header on every transfer submission.
-  * Displays live FX conversion previews (`CHF <-> EUR <-> USD`) and supports both quick-select dropdowns and external account UUID transfers.
+  * Queries **`GET /api/v1/fx/quote`** (debounced) so UI conversion previews match the backend's Redis-cached `BigDecimal` (`RoundingMode.HALF_EVEN`) settlement rates with zero duplicated rate tables.
 * **Interactive Search, Filtering & Audit Views (`AccountsTable.tsx`, `JournalEntriesTable.tsx`):**
   * Filter accounts by owner label, account UUID, or currency (`ALL`, `CHF`, `EUR`, `USD`), with an Admin toggle to show or hide internal 16-shard `FX_CLEARING_*` liquidity accounts.
   * Admin-only **Global Double-Entry Journal Audit Log** searchable by description, Journal ID, or `Idempotency-Key`, displaying balanced `DEBIT` and `CREDIT` postings.
@@ -44,7 +44,8 @@ Spring Cloud Gateway MVC BFF (Java 21 + PKCE S256 — Port 8081)
 
 ```text
 multi-currency-ledger-ui/
-├── docker-compose.yml               # Keycloak 26 container with declarative realm import
+├── .env.example                     # Required environment variables template
+├── docker-compose.yml               # Keycloak 26 + PostgreSQL 16 identity store
 ├── keycloak/
 │   └── ledger-realm.json            # PKCE client, password policy, TOTP MFA & default USER role
 ├── ledger-gateway/                  # Spring Cloud Gateway MVC BFF (Java 21, port 8081)
@@ -66,9 +67,10 @@ docker compose up -d
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=secured
 ```
 
-### 2. Start Keycloak Identity Provider (Port `8180`)
-From this repository root (`multi-currency-ledger-ui`):
+### 2. Configure Secrets & Start Keycloak Identity Provider (Port `8180`)
+Copy `.env.example` to `.env`, set your local passwords, and launch Keycloak with its PostgreSQL database:
 ```bash
+cp .env.example .env
 docker compose up -d
 ```
 
@@ -87,5 +89,5 @@ npm run dev
 
 ### 5. Testing Customer Onboarding & Federated Admin Access
 Open **`http://localhost:5173`**:
-* **Customer Journey (`ROLE_USER`):** Click **Customer Sign In / Self-Registration**, register a new account on Keycloak, complete the one-time TOTP Authenticator QR setup, and create/transfer funds across `CHF`, `EUR`, and `USD` accounts.
+* **Customer Journey (`ROLE_USER`):** Click **Customer Sign In / Self-Registration**, register a new account on Keycloak, complete the one-time TOTP Authenticator QR setup, and create or transfer funds across `CHF`, `EUR`, and `USD` accounts.
 * **Corporate Admin Journey (`ROLE_ADMIN`):** Configure the `corporate-staff-idp` OIDC broker in Keycloak (`http://localhost:8180`) mapped to the `ADMIN` realm role, then click **Corporate Staff SSO (Federated Admin)** to inspect all system accounts and balanced double-entry journal logs.
