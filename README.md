@@ -13,6 +13,7 @@ Designed around three core financial-grade identity principles:
 3. **Separation of Retail Customers vs. Internal Bank Admins (Identity Federation):**
   * **Retail / Corporate Customers (`ROLE_USER`):** Self-register directly into `ledger-realm` with automatic `USER` role provisioning, isolated to viewing and debiting only their own accounts (`ownerSubject == jwt.sub`).
   * **Internal Treasury Administrators (`ROLE_ADMIN`):** Authenticate via **OIDC Identity Federation (`corporate-sso`)** brokered to a dedicated corporate staff realm (`corporate-staff-idp`), automatically mapped to `ADMIN` for global account oversight and double-entry audit log inspection.
+4. **Isolated Identity Persistence (`keycloak_db` vs. `ledger_db`):** Keycloak persists registered user profiles, Argon2id password hashes, TOTP MFA secrets, and federated OIDC broker mappings in a dedicated **PostgreSQL 16** database (`keycloak_db`) backed by a named Docker volume (`keycloak_pg_data`). The core banking ledger (`ledger_db`) remains completely decoupled and stores only opaque `sub` subject identifiers.
 
 ```text
 React SPA (Vite + TypeScript + Bootstrap 5 — Port 5173)
