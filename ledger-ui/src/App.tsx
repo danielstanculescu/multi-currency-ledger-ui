@@ -6,14 +6,16 @@ import { JournalEntriesTable } from './components/JournalEntriesTable';
 import { LoginCard } from './components/LoginCard';
 import { Navbar } from './components/Navbar';
 import { TransferForm } from './components/TransferForm';
-import type { Account, JournalEntry, UserSession } from './types/ledger';
+import type { Account, JournalEntry, UserSession, FxRateItem } from './types/ledger';
 import { SummaryCards } from './components/SummaryCards';
+import {FxRateDesk} from "./components/FxRateDesk.tsx";
 
 export function App() {
   const [session, setSession] = useState<UserSession>({ authenticated: false });
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [entries, setEntries] = useState<JournalEntry[]>([]);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'danger'; text: string } | null>(null);
+  const [fxRates, setFxRates] = useState<FxRateItem[]>([]);
 
   const isAdmin = session.roles?.includes('ADMIN') ?? false;
 
@@ -27,6 +29,7 @@ export function App() {
       setAccounts(accList);
 
       if (me.roles?.includes('ADMIN')) {
+        setFxRates(await ledgerApi.getFxRates());
         const journalList = await ledgerApi.getJournalEntries();
         setEntries(journalList);
       }
@@ -64,6 +67,20 @@ export function App() {
     }
   };
 
+  const handlePublishRate = async (currencyPair: string, midRate: number, spreadBps: number) => {
+    setFeedback(null);
+    try {
+      const result = await ledgerApi.updateFxRate(currencyPair, midRate, spreadBps);
+      setFeedback({
+        type: 'success',
+        text: `Published a new ${result.currencyPair} rate at midRate: ${result.midRate}, spreadBps: ${result.spreadBps} -> effectiveRate: ${result.effectiveRate}`
+      })
+      await refreshData();
+    } catch (err) {
+      setFeedback({type: 'danger', text: (err as Error).message});
+    }
+  };
+
   if (!session.authenticated) {
     return <LoginCard />;
   }
@@ -96,6 +113,8 @@ export function App() {
           </div>
 
           <AccountsTable accounts={accounts} isAdmin={isAdmin} />
+
+          <FxRateDesk rates={fxRates} onPublishRate={handlePublishRate} />
 
           {isAdmin && <JournalEntriesTable entries={entries} />}
         </div>

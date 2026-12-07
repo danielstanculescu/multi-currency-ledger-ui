@@ -1,4 +1,4 @@
-import type { Account, JournalEntry, UserSession, FxQuote } from '../types/ledger';
+import type { Account, JournalEntry, UserSession, FxQuote, FxRateItem } from '../types/ledger';
 
 export const GATEWAY_URL = 'http://localhost:8081';
 
@@ -72,5 +72,25 @@ export const ledgerApi = {
             throw new Error(`Failed to fetch FX quote (${res.status})`);
         }
         return res.json();
+    },
+
+    async getFxRates(): Promise<FxRateItem[]> {
+        const res = await fetch(`${GATEWAY_URL}/api/v1/fx/rates`, { credentials: 'include' });
+        if (!res.ok) throw new Error(`Failed to fetch FX rates (${res.status})`);
+        return res.json();
+    },
+
+    async updateFxRate(currencyPair: string, midRate: number, spreadBps: number): Promise<FxRateItem> {
+        const res = await fetch(`${GATEWAY_URL}/api/v1/admin/fx-rates`, {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ currencyPair, midRate, spreadBps }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+            throw new Error(data.detail || `Failed to update FX rate (${res.status})`);
+        }
+        return data;
     },
 };

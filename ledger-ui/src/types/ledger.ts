@@ -37,3 +37,13 @@ export interface FxQuote {
     sourceAmount: number;
     convertedAmount: number;
 }
+
+export interface FxRateItem {
+    id: string;
+    currencyPair: string;
+    midRate: number;
+    spreadBps: number;
+    effectiveRate: number;
+    updatedBy: string;
+    createdAt: string;
+}
